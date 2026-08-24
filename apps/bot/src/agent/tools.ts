@@ -24,6 +24,7 @@ import {
 import { matchByText } from './fuzzy.js';
 import { financeCycleRange } from '../finance.js';
 import { getBudgetBreakdown, getFinanceStatus } from '../finance-service.js';
+import { DEFAULT_RADIUS_KM, geocode, searchPlacesNearby } from '../places.js';
 import { collectMarketSnapshot, isCryptoSymbol, labelFor } from '../market.js';
 import { isGmailMessageId } from '../gmail.js';
 import type { GoogleTasks, Task } from '../tasks.js';
@@ -1884,6 +1885,50 @@ export function buildTools(deps: AgentDeps, turn: TurnState): BetaRunnableTool<a
     },
   });
 
+  const placesSearch = betaZodTool({
+    name: 'places_search',
+    description:
+      'Find nearby places — bars, malls, pharmacies, supermarkets, restaurants, beaches ("איפה יש בר קרוב?", "קניון ליד המלון"). Keyless OpenStreetMap data; results carry distance and a Google Maps link worth including in the reply.',
+    inputSchema: z.object({
+      query: z
+        .string()
+        .describe(
+          'What to find: a category word, preferably in English ("bar", "mall", "pharmacy", "supermarket", "restaurant", "cafe", "beach", "atm", "fuel", "museum"), or a business name ("Lidl").',
+        ),
+      near: z
+        .string()
+        .describe(
+          'Where to search around — city/area/hotel/landmark in English or the local language, ALWAYS with the country or region appended to disambiguate ("Faliraki, Greece", "Rhodes old town, Greece" — bare "Rhodes town" lands in Tennessee). "lat,lon" coordinates also work. Ask the user where they are if the conversation does not say.',
+        ),
+      radius_km: z.number().min(0.2).max(30).optional().describe('Search radius in km; default 3.'),
+    }),
+    run: async ({ query, near, radius_km }) => {
+      const origin = await geocode(near);
+      if (!origin) {
+        return json({
+          status: 'location_not_found',
+          given: near,
+          hint: 'Could not geocode that location — retry with a simpler or more official place name, in English or the local language.',
+        });
+      }
+      const { places, byName } = await searchPlacesNearby({
+        query,
+        origin,
+        ...(radius_km != null ? { radiusKm: radius_km } : {}),
+      });
+      if (places.length === 0) {
+        return json({
+          status: 'no_results',
+          searched_around: origin.label,
+          hint: byName
+            ? 'No place with a matching name in this radius — try a category word instead, or a bigger radius_km.'
+            : 'Nothing in this radius — try a bigger radius_km or a nearby town center.',
+        });
+      }
+      return json({ searched_around: origin.label, radius_km: radius_km ?? DEFAULT_RADIUS_KM, places });
+    },
+  });
+
   // Fixed order — the serialized schemas are part of the cached prompt prefix.
   return stripSchemaDialect([
     calendarList,
@@ -1948,5 +1993,7 @@ export function buildTools(deps: AgentDeps, turn: TurnState): BetaRunnableTool<a
     expensesRecategorize,
     // Appended after the original set — order is part of the cached prefix.
     contactsSearch,
+    // Appended after the original set — order is part of the cached prefix.
+    placesSearch,
   ]);
 }

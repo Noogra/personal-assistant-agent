@@ -935,6 +935,7 @@ describe('email tools', () => {
       'categories_rename',
       'expenses_recategorize',
       'contacts_search',
+      'places_search',
     ];
     expect(names.slice(-tail.length)).toEqual(tail);
   });

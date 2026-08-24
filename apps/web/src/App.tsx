@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adoptTokenFromUrl, api, getToken, setToken } from './api';
 import { ErrorNote, Spinner, useLoad } from './components/ui';
+import { ChartIcon, BanknoteIcon, HomeIcon, ReceiptIcon, SlidersIcon } from './components/icons';
 import { Home } from './screens/Home';
 import { Expenses } from './screens/Expenses';
 import { Incomes } from './screens/Incomes';
@@ -11,12 +12,12 @@ adoptTokenFromUrl();
 
 type Tab = 'home' | 'expenses' | 'incomes' | 'budgets' | 'settings';
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'home', label: 'בית', icon: '🏠' },
-  { id: 'expenses', label: 'הוצאות', icon: '🧾' },
-  { id: 'incomes', label: 'הכנסות', icon: '💰' },
-  { id: 'budgets', label: 'תקציבים', icon: '📊' },
-  { id: 'settings', label: 'הגדרות', icon: '⚙️' },
+const TABS: { id: Tab; label: string; icon: () => JSX.Element }[] = [
+  { id: 'home', label: 'בית', icon: HomeIcon },
+  { id: 'expenses', label: 'הוצאות', icon: ReceiptIcon },
+  { id: 'incomes', label: 'הכנסות', icon: BanknoteIcon },
+  { id: 'budgets', label: 'תקציבים', icon: ChartIcon },
+  { id: 'settings', label: 'הגדרות', icon: SlidersIcon },
 ];
 
 function TokenGate({ onDone }: { onDone: () => void }) {
@@ -78,9 +79,7 @@ export function App() {
       <nav className="tabbar">
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-label={t.label}>
-            <span className="icon" aria-hidden>
-              {t.icon}
-            </span>
+            <t.icon />
             {t.label}
           </button>
         ))}

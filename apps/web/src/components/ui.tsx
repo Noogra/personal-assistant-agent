@@ -41,7 +41,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return (
     <div className="field">
       <label>
-        <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-2)', marginBottom: 5 }}>{label}</span>
+        <span>{label}</span>
         {children}
       </label>
     </div>

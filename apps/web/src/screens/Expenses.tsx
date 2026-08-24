@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { api, StaleRowError, type Expect } from '../api';
 import { cycleLabel, cycleRange, hebrewDate, shekel, todayIso } from '../format';
 import type { ExpenseRow } from '../types';
+import { PlusIcon } from '../components/icons';
 import { ErrorNote, Field, Sheet, Spinner, useLoad } from '../components/ui';
 
 interface Draft {
@@ -137,7 +138,7 @@ export function Expenses({ monthStartDay, categories }: { monthStartDay: number;
       )}
 
       <button className="fab" aria-label="הוספת הוצאה" onClick={() => setDraft({ date: todayIso(), amount: '', category: '', description: '' })}>
-        +
+        <PlusIcon />
       </button>
 
       {draft && (

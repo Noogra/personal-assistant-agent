@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, clearToken } from '../api';
 import { shekel } from '../format';
 import type { RecurringItem } from '../types';
+import { PlusIcon } from '../components/icons';
 import { ErrorNote, Field, Sheet, Spinner, useLoad } from '../components/ui';
 
 interface RecurringDraft {
@@ -135,11 +136,11 @@ export function Settings({ monthStartDay, onLogout }: { monthStartDay: number; o
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2>הוצאות קבועות ומנויים</h2>
           <button
-            style={{ color: 'var(--accent)', fontSize: 22, padding: '0 6px' }}
+            style={{ color: 'var(--accent)', padding: '0 4px', display: 'flex' }}
             aria-label="הוספת מנוי"
             onClick={() => setDraft({ name: '', amount: '', category: 'מנויים', note: '', until: '' })}
           >
-            +
+            <PlusIcon />
           </button>
         </div>
         <ErrorNote error={recurring.error ?? recError} />

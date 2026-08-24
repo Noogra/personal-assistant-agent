@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { shekel } from '../format';
 import type { BudgetBreakdownRow } from '../types';
+import { PlusIcon } from '../components/icons';
 import { ErrorNote, Field, Meter, Sheet, Spinner, useLoad } from '../components/ui';
 
 interface Draft {
@@ -101,7 +102,7 @@ export function Budgets() {
       )}
 
       <button className="fab" aria-label="הוספת תקציב" onClick={() => setDraft({ category: '', monthly: '', fixed: false })}>
-        +
+        <PlusIcon />
       </button>
 
       {draft && (

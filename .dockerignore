@@ -1,0 +1,17 @@
+# Never bake secrets or local state into the image.
+.env
+.env.*
+google-service-account.json
+*service-account*.json
+apps/bot/.wa-auth
+apps/bot/wa-auth
+
+node_modules
+**/node_modules
+dist
+.git
+.claude
+Dockerfile
+fly.toml
+*.log
+.DS_Store

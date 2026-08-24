@@ -1,0 +1,38 @@
+# Fly.io config — long-running worker plus the dashboard HTTP service.
+app = "chiko-calendar-bot"
+primary_region = "ams"
+
+[build]
+
+[env]
+  TZ = "Asia/Jerusalem"
+  MONTH_START_DAY = "10"
+  LOG_LEVEL = "info"
+  WA_AUTH_DIR = "/data/wa-auth"
+  PORT = "8080"
+
+[mounts]
+  source = "wa_auth"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"    # the bot holds the Baileys WebSocket — never stop when idle
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# Long-running worker — always bring the process back.
+[[restart]]
+  policy = "always"

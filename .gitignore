@@ -1,0 +1,34 @@
+node_modules
+dist
+build
+.next
+out
+
+.env
+.env.local
+.env.*.local
+
+.DS_Store
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+.turbo
+.cache
+
+# Baileys auth state — contains creds for the bot's WhatsApp account.
+# Never commit. Stored on Fly.io persistent volume in production.
+apps/bot/.wa-auth/
+apps/bot/wa-auth/
+.wa-auth/
+wa-auth/
+
+# Google service-account key — grants write access to the calendar. Never commit.
+google-service-account.json
+*service-account*.json
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.idea

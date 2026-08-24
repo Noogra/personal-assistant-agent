@@ -21,32 +21,40 @@ function Explain({ children }: { children: string }) {
 
 // The discretionary expenses behind the "spent so far" figure — everything
 // logged this cycle outside the fixed categories, newest first.
-function SpentList({ fixedCategories }: { fixedCategories: string[] }) {
+function SpentDetail({ s, fixedCategories }: { s: FinanceStatus; fixedCategories: string[] }) {
   const fixedSet = new Set(fixedCategories.map((c) => c.trim().toLowerCase()));
   const { data, error, loading } = useLoad(() => api.listExpenses({}), []);
+  if (loading && !data) return <Spinner />;
+  if (error) return <ErrorNote error={error} />;
   const items = (data ?? [])
     .filter((e) => !fixedSet.has((e.category ?? '').trim().toLowerCase()))
     .sort((a, b) => b.date.localeCompare(a.date) || b.row - a.row);
-  if (loading && !data) return <Spinner />;
-  if (error) return <ErrorNote error={error} />;
-  if (items.length === 0) {
-    return <p style={{ color: 'var(--muted)', fontSize: 13, margin: '8px 0 0' }}>לא נרשמו הוצאות חופשיות במחזור הזה</p>;
-  }
   return (
-    <div className="rows" style={{ marginTop: 4 }}>
-      {items.map((e) => (
-        <div key={`${e.row}-${e.addedAt ?? ''}`} className="row-item">
-          <div className="main">
-            <div className="title">{e.description ?? e.category ?? 'הוצאה'}</div>
-            <div className="sub">
-              {hebrewDate(e.date)}
-              {e.category ? ` · ${e.category}` : ''}
+    <>
+      <Line label="הוצאה חופשית עד כה" value={shekel(s.discretionarySpent)} />
+      <Line label={`יום ${s.dayOfCycle} מתוך ${s.cycleDays}`} value={`${Math.round((s.dayOfCycle / s.cycleDays) * 100)}% מהמחזור`} />
+      {items.length === 0 ? (
+        <p style={{ color: 'var(--muted)', fontSize: 13, margin: '8px 0 0' }}>לא נרשמו הוצאות חופשיות במחזור הזה</p>
+      ) : (
+        <div className="rows" style={{ marginTop: 4 }}>
+          {items.map((e) => (
+            <div key={`${e.row}-${e.addedAt ?? ''}`} className="row-item">
+              <div className="main">
+                <div className="title">{e.description ?? e.category ?? 'הוצאה'}</div>
+                <div className="sub">
+                  {hebrewDate(e.date)}
+                  {e.category ? ` · ${e.category}` : ''}
+                </div>
+              </div>
+              <div className="amount">{shekel(e.amount)}</div>
             </div>
-          </div>
-          <div className="amount">{shekel(e.amount)}</div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+      <Explain>
+        הוצאות בקטגוריות קבועות (כמו דלק תחת קטנוע) לא נספרות כאן — הן חלק מהקבועות.
+      </Explain>
+    </>
   );
 }
 
@@ -90,16 +98,7 @@ function InfoSheet({
         </Explain>
       </>
     ),
-    spent: (
-      <>
-        <Line label="הוצאה חופשית עד כה" value={shekel(s.discretionarySpent)} />
-        <Line label={`יום ${s.dayOfCycle} מתוך ${s.cycleDays}`} value={`${Math.round((s.dayOfCycle / s.cycleDays) * 100)}% מהמחזור`} />
-        <Explain>
-          כל מה שנרשם במחזור בקטגוריות הלא-קבועות (הוצאות בקטגוריות קבועות, כמו דלק תחת קטנוע, נספרות בקבועות):
-        </Explain>
-        <SpentList fixedCategories={fixedCategories} />
-      </>
-    ),
+    spent: <SpentDetail s={s} fixedCategories={fixedCategories} />,
     projected: (
       <>
         <Line label="קבועות (משולמות מראש)" value={shekel(s.committedFixed)} />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { shekel } from '../format';
-import type { BudgetBreakdownRow } from '../types';
+import { hebrewDate, shekel } from '../format';
+import type { BudgetBreakdownRow, RecurringItem } from '../types';
 import { PlusIcon } from '../components/icons';
 import { ErrorNote, Field, Meter, Sheet, Spinner, useLoad } from '../components/ui';
 
@@ -12,8 +12,106 @@ interface Draft {
   fixed: boolean;
 }
 
-export function Budgets() {
+// What a category is made of: its recurring charges (for fixed categories)
+// and whatever was logged this cycle — fetched on open.
+function CategoryDetail({
+  row,
+  recurring,
+  onEdit,
+  onClose,
+}: {
+  row: BudgetBreakdownRow;
+  recurring: RecurringItem[];
+  onEdit: () => void;
+  onClose: () => void;
+}) {
+  const items = recurring.filter(
+    (r) => (r.category ?? '').trim().toLowerCase() === row.category.trim().toLowerCase(),
+  );
+  const itemsSum = items.reduce((s, r) => s + r.amount, 0);
+  const expenses = useLoad(() => api.listExpenses({ category: row.category }), [row.category]);
+  const logged = [...(expenses.data ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.row - a.row);
+
+  return (
+    <Sheet title={row.category} onClose={onClose}>
+      {row.fixed ? (
+        <p style={{ color: 'var(--muted)', fontSize: 12.5, margin: '0 0 10px' }}>
+          קטגוריה קבועה — {shekel(Math.max(row.spent, row.expected ?? 0))} יורדים מהתקציב אוטומטית החודש
+        </p>
+      ) : (
+        <p style={{ color: 'var(--muted)', fontSize: 12.5, margin: '0 0 10px' }}>
+          {row.monthly != null ? (
+            <>
+              נוצלו {shekel(row.spent)} מתוך תקרה של {shekel(row.monthly)}
+            </>
+          ) : (
+            <>נרשמו {shekel(row.spent)} החודש (ללא תקרה)</>
+          )}
+        </p>
+      )}
+
+      {items.length > 0 && (
+        <>
+          <h2 style={{ marginBottom: 4 }}>חיובים קבועים · {shekel(itemsSum)}</h2>
+          <div className="rows" style={{ marginBottom: 12 }}>
+            {items.map((r) => (
+              <div key={r.name} className="row-item">
+                <div className="main">
+                  <div className="title">{r.name}</div>
+                  {(r.until || r.note) && (
+                    <div className="sub">
+                      {r.until ? `עד ${r.until}` : ''}
+                      {r.until && r.note ? ' · ' : ''}
+                      {r.note ?? ''}
+                    </div>
+                  )}
+                </div>
+                <div className="amount">{shekel(r.amount)}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <h2 style={{ marginBottom: 4 }}>נרשמו במחזור הנוכחי</h2>
+      <ErrorNote error={expenses.error} />
+      {expenses.loading && !expenses.data ? (
+        <Spinner />
+      ) : logged.length === 0 ? (
+        <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
+          {row.fixed && items.length > 0
+            ? 'לא נרשם כלום — וזה בסדר, החיובים הקבועים נספרים גם ככה'
+            : 'לא נרשמו הוצאות במחזור הזה'}
+        </p>
+      ) : (
+        <div className="rows">
+          {logged.map((e) => (
+            <div key={`${e.row}-${e.addedAt ?? ''}`} className="row-item">
+              <div className="main">
+                <div className="title">{e.description ?? row.category}</div>
+                <div className="sub">{hebrewDate(e.date)}</div>
+              </div>
+              <div className="amount">{shekel(e.amount)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="actions">
+        <button className="btn" onClick={onEdit}>
+          עריכת הקטגוריה
+        </button>
+        <button className="btn primary" onClick={onClose}>
+          סגירה
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function Budgets({ recurring }: { recurring: RecurringItem[] }) {
   const { data, error, loading, reload } = useLoad(() => api.budgets(), []);
+  const [detail, setDetail] = useState<BudgetBreakdownRow | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -56,14 +154,7 @@ export function Budgets() {
     const committed = b.fixed ? Math.max(b.spent, b.expected ?? 0) : 0;
     const overrun = b.fixed && b.expected != null && b.expected > 0 && b.spent > b.expected;
     return (
-      <button
-        key={b.category}
-        className="row-item"
-        style={{ display: 'block' }}
-        onClick={() =>
-          setDraft({ original: b.category, category: b.category, monthly: b.monthly ? String(b.monthly) : '', fixed: b.fixed })
-        }
-      >
+      <button key={b.category} className="row-item" style={{ display: 'block' }} onClick={() => setDetail(b)}>
         <div className="top" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: b.fixed ? 0 : 6, gap: 8 }}>
           <span className="name" style={{ fontSize: 14.5 }}>
             {b.category}
@@ -125,6 +216,23 @@ export function Budgets() {
       <button className="fab" aria-label="הוספת תקציב" onClick={() => setDraft({ category: '', monthly: '', fixed: false })}>
         <PlusIcon />
       </button>
+
+      {detail && !draft && (
+        <CategoryDetail
+          row={detail}
+          recurring={recurring}
+          onClose={() => setDetail(null)}
+          onEdit={() => {
+            setDetail(null);
+            setDraft({
+              original: detail.category,
+              category: detail.category,
+              monthly: detail.monthly ? String(detail.monthly) : '',
+              fixed: detail.fixed,
+            });
+          }}
+        />
+      )}
 
       {draft && (
         <Sheet title={draft.original ? 'עריכת קטגוריה' : 'קטגוריה חדשה'} onClose={() => setDraft(null)}>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api, StaleRowError, type Expect } from '../api';
 import { cycleLabel, cycleRange, hebrewDate, shekel, todayIso } from '../format';
-import type { ExpenseRow } from '../types';
+import type { ExpenseRow, RecurringItem } from '../types';
 import { PlusIcon } from '../components/icons';
 import { ErrorNote, Field, Sheet, Spinner, useLoad } from '../components/ui';
 
@@ -14,7 +14,7 @@ interface Draft {
   description: string;
 }
 
-export function Expenses({ monthStartDay, categories }: { monthStartDay: number; categories: string[] }) {
+export function Expenses({ monthStartDay, categories, recurring }: { monthStartDay: number; categories: string[]; recurring: RecurringItem[] }) {
   const [offset, setOffset] = useState(0);
   const [category, setCategory] = useState<string | null>(null);
   const range = useMemo(() => cycleRange(monthStartDay, offset), [monthStartDay, offset]);
@@ -37,6 +37,18 @@ export function Expenses({ monthStartDay, categories }: { monthStartDay: number;
   }, [data]);
 
   const total = (data ?? []).reduce((s, e) => s + e.amount, 0);
+
+  // The selected category's recurring charges, active in the shown cycle —
+  // auto-paid, never logged, so the list would otherwise look empty.
+  const monthIso = range.fromIso.slice(0, 7);
+  const fixedItems = category
+    ? recurring.filter(
+        (r) =>
+          (r.category ?? '').trim().toLowerCase() === category.trim().toLowerCase() &&
+          (!r.until || r.until >= monthIso),
+      )
+    : [];
+  const fixedSum = fixedItems.reduce((s, r) => s + r.amount, 0);
 
   async function save(remove = false) {
     if (!draft) return;
@@ -99,10 +111,30 @@ export function Expenses({ monthStartDay, categories }: { monthStartDay: number;
       </div>
 
       <ErrorNote error={error ?? saveError} />
+      {fixedItems.length > 0 && (
+        <div className="card" style={{ padding: '10px 14px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <h2>חיובים קבועים</h2>
+            <span style={{ fontWeight: 600, fontSize: 14.5, fontVariantNumeric: 'tabular-nums' }}>{shekel(fixedSum)}</span>
+          </div>
+          <p style={{ color: 'var(--muted)', fontSize: 11.5, margin: '2px 0 0' }}>יורדים מהתקציב אוטומטית — לא נרשמים כהוצאה</p>
+          <div className="rows">
+            {fixedItems.map((r) => (
+              <div key={r.name} className="row-item">
+                <div className="main">
+                  <div className="title">{r.name}</div>
+                  {r.until && <div className="sub">עד {r.until}</div>}
+                </div>
+                <div className="amount">{shekel(r.amount)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {loading && !data ? (
         <Spinner />
       ) : byDate.length === 0 ? (
-        <div className="empty">אין הוצאות בתקופה הזאת</div>
+        <div className="empty">{fixedItems.length > 0 ? 'לא נרשמו הוצאות נוספות בתקופה הזאת' : 'אין הוצאות בתקופה הזאת'}</div>
       ) : (
         byDate.map(([date, items]) => (
           <div key={date}>

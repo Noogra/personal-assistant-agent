@@ -71,9 +71,9 @@ export function App() {
     <>
       {tab === 'home' && <Home onGoToSettings={() => setTab('settings')} />}
       {tab === 'expenses' &&
-        (shared.data ? <Expenses monthStartDay={monthStartDay} categories={categories} /> : shared.error ? <ErrorNote error={shared.error} /> : <Spinner />)}
+        (shared.data ? <Expenses monthStartDay={monthStartDay} categories={categories} recurring={shared.data.recurring} /> : shared.error ? <ErrorNote error={shared.error} /> : <Spinner />)}
       {tab === 'incomes' && (shared.data ? <Incomes monthStartDay={monthStartDay} /> : shared.error ? <ErrorNote error={shared.error} /> : <Spinner />)}
-      {tab === 'budgets' && <Budgets />}
+      {tab === 'budgets' && <Budgets recurring={shared.data?.recurring ?? []} />}
       {tab === 'settings' && <Settings monthStartDay={monthStartDay} onLogout={() => setAuthed(false)} />}
 
       <nav className="tabbar">

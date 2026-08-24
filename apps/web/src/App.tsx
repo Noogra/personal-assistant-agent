@@ -69,7 +69,7 @@ export function App() {
 
   return (
     <>
-      {tab === 'home' && <Home onGoToSettings={() => setTab('settings')} />}
+      {tab === 'home' && <Home onGoToSettings={() => setTab('settings')} onGoToExpenses={() => setTab('expenses')} />}
       {tab === 'expenses' &&
         (shared.data ? <Expenses monthStartDay={monthStartDay} categories={categories} recurring={shared.data.recurring} /> : shared.error ? <ErrorNote error={shared.error} /> : <Spinner />)}
       {tab === 'incomes' && (shared.data ? <Incomes monthStartDay={monthStartDay} /> : shared.error ? <ErrorNote error={shared.error} /> : <Spinner />)}

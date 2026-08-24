@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { shekel } from '../format';
+import { hebrewDate, shekel } from '../format';
 import type { FinanceStatus } from '../types';
 import { ErrorNote, Meter, Sheet, Spinner, useLoad } from '../components/ui';
 
@@ -19,9 +19,52 @@ function Explain({ children }: { children: string }) {
   return <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.55, margin: '12px 0 0' }}>{children}</p>;
 }
 
+// The discretionary expenses behind the "spent so far" figure — everything
+// logged this cycle outside the fixed categories, newest first.
+function SpentList({ fixedCategories }: { fixedCategories: string[] }) {
+  const fixedSet = new Set(fixedCategories.map((c) => c.trim().toLowerCase()));
+  const { data, error, loading } = useLoad(() => api.listExpenses({}), []);
+  const items = (data ?? [])
+    .filter((e) => !fixedSet.has((e.category ?? '').trim().toLowerCase()))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.row - a.row);
+  if (loading && !data) return <Spinner />;
+  if (error) return <ErrorNote error={error} />;
+  if (items.length === 0) {
+    return <p style={{ color: 'var(--muted)', fontSize: 13, margin: '8px 0 0' }}>לא נרשמו הוצאות חופשיות במחזור הזה</p>;
+  }
+  return (
+    <div className="rows" style={{ marginTop: 4 }}>
+      {items.map((e) => (
+        <div key={`${e.row}-${e.addedAt ?? ''}`} className="row-item">
+          <div className="main">
+            <div className="title">{e.description ?? e.category ?? 'הוצאה'}</div>
+            <div className="sub">
+              {hebrewDate(e.date)}
+              {e.category ? ` · ${e.category}` : ''}
+            </div>
+          </div>
+          <div className="amount">{shekel(e.amount)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // What each home box means, with the numbers behind it. The user taps a box
 // to understand where the figure comes from.
-function InfoSheet({ k, s, onClose }: { k: InfoKey; s: FinanceStatus; onClose: () => void }) {
+function InfoSheet({
+  k,
+  s,
+  fixedCategories,
+  onGoToExpenses,
+  onClose,
+}: {
+  k: InfoKey;
+  s: FinanceStatus;
+  fixedCategories: string[];
+  onGoToExpenses: () => void;
+  onClose: () => void;
+}) {
   const actualIncome = s.salaryLogged + s.extraIncome;
   const body = {
     safe: (
@@ -52,8 +95,9 @@ function InfoSheet({ k, s, onClose }: { k: InfoKey; s: FinanceStatus; onClose: (
         <Line label="הוצאה חופשית עד כה" value={shekel(s.discretionarySpent)} />
         <Line label={`יום ${s.dayOfCycle} מתוך ${s.cycleDays}`} value={`${Math.round((s.dayOfCycle / s.cycleDays) * 100)}% מהמחזור`} />
         <Explain>
-          סך ההוצאות שנרשמו במחזור הנוכחי בקטגוריות הלא-קבועות. הוצאות בקטגוריות קבועות (למשל דלק תחת קטנוע) לא נספרות כאן — הן חלק מהקבועות.
+          כל מה שנרשם במחזור בקטגוריות הלא-קבועות (הוצאות בקטגוריות קבועות, כמו דלק תחת קטנוע, נספרות בקבועות):
         </Explain>
+        <SpentList fixedCategories={fixedCategories} />
       </>
     ),
     projected: (
@@ -103,6 +147,17 @@ function InfoSheet({ k, s, onClose }: { k: InfoKey; s: FinanceStatus; onClose: (
     <Sheet title={title} onClose={onClose}>
       {body}
       <div className="actions">
+        {k === 'spent' && (
+          <button
+            className="btn"
+            onClick={() => {
+              onClose();
+              onGoToExpenses();
+            }}
+          >
+            לכל ההוצאות
+          </button>
+        )}
         <button className="btn primary" onClick={onClose}>
           סגירה
         </button>
@@ -111,7 +166,7 @@ function InfoSheet({ k, s, onClose }: { k: InfoKey; s: FinanceStatus; onClose: (
   );
 }
 
-export function Home({ onGoToSettings }: { onGoToSettings: () => void }) {
+export function Home({ onGoToSettings, onGoToExpenses }: { onGoToSettings: () => void; onGoToExpenses: () => void }) {
   const { data, error, loading } = useLoad(() => api.overview(), []);
   const [info, setInfo] = useState<InfoKey | null>(null);
 
@@ -200,7 +255,15 @@ export function Home({ onGoToSettings }: { onGoToSettings: () => void }) {
         </div>
       </button>
 
-      {info && <InfoSheet k={info} s={s} onClose={() => setInfo(null)} />}
+      {info && (
+        <InfoSheet
+          k={info}
+          s={s}
+          fixedCategories={data.budgets.filter((b) => b.fixed).map((b) => b.category)}
+          onGoToExpenses={onGoToExpenses}
+          onClose={() => setInfo(null)}
+        />
+      )}
     </>
   );
 }

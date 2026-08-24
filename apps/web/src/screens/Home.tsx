@@ -1,9 +1,119 @@
+import { useState } from 'react';
 import { api } from '../api';
 import { shekel } from '../format';
-import { ErrorNote, Meter, Spinner, useLoad } from '../components/ui';
+import type { FinanceStatus } from '../types';
+import { ErrorNote, Meter, Sheet, Spinner, useLoad } from '../components/ui';
+
+type InfoKey = 'safe' | 'remaining' | 'spent' | 'projected' | 'income' | 'fixed';
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderBottom: '1px solid var(--hairline)' }}>
+      <span style={{ color: 'var(--ink-2)', fontSize: 13.5 }}>{label}</span>
+      <span style={{ fontSize: 13.5, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{value}</span>
+    </div>
+  );
+}
+
+function Explain({ children }: { children: string }) {
+  return <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.55, margin: '12px 0 0' }}>{children}</p>;
+}
+
+// What each home box means, with the numbers behind it. The user taps a box
+// to understand where the figure comes from.
+function InfoSheet({ k, s, onClose }: { k: InfoKey; s: FinanceStatus; onClose: () => void }) {
+  const actualIncome = s.salaryLogged + s.extraIncome;
+  const body = {
+    safe: (
+      <>
+        <Line label="נותר להוצאה חופשית" value={shekel(s.discretionaryRemaining)} />
+        <Line label="ימים שנשארו במחזור (כולל היום)" value={String(s.daysLeft)} />
+        <Line label={`${shekel(s.discretionaryRemaining)} ÷ ${s.daysLeft} ימים`} value={shekel(s.safeToSpendToday)} />
+        <Explain>
+          מה שנשאר לך להוצאות משתנות, מחולק שווה בשווה על הימים שנותרו עד סוף המחזור. אם תוציא היום יותר — הסכום היומי של מחר יקטן, ולהפך. הקבועות כבר לא כאן — הן ירדו מראש.
+        </Explain>
+      </>
+    ),
+    remaining: (
+      <>
+        <Line label="הכנסה לתקציב" value={shekel(s.income)} />
+        <Line label="− יעד חיסכון" value={shekel(s.savingsGoal)} />
+        <Line label="− הוצאות קבועות (משולמות מראש)" value={shekel(s.committedFixed)} />
+        <Line label="= תקציב חופשי לחודש" value={shekel(s.discretionaryBudget)} />
+        <Line label="− הוצאה חופשית עד כה" value={shekel(s.discretionarySpent)} />
+        <Line label="= נותר" value={shekel(s.discretionaryRemaining)} />
+        <Explain>
+          זה הכסף הפנוי באמת: אחרי שהחיסכון והקבועות שמורים בצד, זה מה שנשאר לסופר, בילויים, דלק וכל השאר עד סוף המחזור.
+        </Explain>
+      </>
+    ),
+    spent: (
+      <>
+        <Line label="הוצאה חופשית עד כה" value={shekel(s.discretionarySpent)} />
+        <Line label={`יום ${s.dayOfCycle} מתוך ${s.cycleDays}`} value={`${Math.round((s.dayOfCycle / s.cycleDays) * 100)}% מהמחזור`} />
+        <Explain>
+          סך ההוצאות שנרשמו במחזור הנוכחי בקטגוריות הלא-קבועות. הוצאות בקטגוריות קבועות (למשל דלק תחת קטנוע) לא נספרות כאן — הן חלק מהקבועות.
+        </Explain>
+      </>
+    ),
+    projected: (
+      <>
+        <Line label="קבועות (משולמות מראש)" value={shekel(s.committedFixed)} />
+        <Line label="הוצאה חופשית עד כה" value={shekel(s.discretionarySpent)} />
+        <Line label={`בקצב הזה עד סוף המחזור (יום ${s.dayOfCycle}/${s.cycleDays})`} value={shekel(s.projectedMonthEnd - s.committedFixed)} />
+        <Line label="= צפי הוצאה כוללת לסוף החודש" value={shekel(s.projectedMonthEnd)} />
+        <Line label="היעד (הכנסה − חיסכון)" value={shekel(s.income - s.savingsGoal)} />
+        <Explain>
+          תחזית: אם תמשיך להוציא באותו קצב יומי, זו סך ההוצאה שתגיע אליה בסוף המחזור — קבועות ועוד ההוצאה החופשית בקצב הנוכחי. כשהצפי מעל היעד, החיסכון החודשי בסכנה; כל יום חסכוני מוריד את הצפי.
+        </Explain>
+      </>
+    ),
+    income: (
+      <>
+        <Line label="משכורת שנכנסה" value={shekel(s.salaryLogged)} />
+        <Line label="הכנסות נוספות שנכנסו" value={shekel(s.extraIncome)} />
+        <Line label="= נכנס בפועל" value={shekel(actualIncome)} />
+        <Line label="משכורת מתוכננת" value={shekel(s.plannedIncome)} />
+        <Line label="הכנסה לחישוב התקציב" value={shekel(s.income)} />
+        <Explain>
+          הקוביה מציגה מה שנכנס בפועל. התקציב עצמו מחושב אופטימית: כל עוד המשכורת לא נכנסה, הוא סומך על המתוכננת (9,000) — וכשהיא נכנסת, הגבוהה מביניהן קובעת. הכנסות נוספות (וולט, בונוסים) תמיד מתווספות מעל.
+        </Explain>
+      </>
+    ),
+    fixed: (
+      <>
+        <Line label="צפי הקבועות" value={shekel(s.expectedFixed)} />
+        <Line label="מזה בפועל מעל הצפי" value={shekel(s.committedFixed - s.expectedFixed)} />
+        <Line label="= ירד מהתקציב" value={shekel(s.committedFixed)} />
+        <Explain>
+          כל המנויים, החיובים האוטומטיים וההערכות (כמו בית) — נחשבים כמשולמים מראש ויורדים מהתקציב מהיום הראשון של המחזור. אם חיוב אמיתי יוצא גבוה מהצפי, ההפרש מתווסף אוטומטית.
+        </Explain>
+      </>
+    ),
+  }[k];
+  const title = {
+    safe: 'בטוח להוציא היום',
+    remaining: 'נותר להוצאה חופשית',
+    spent: 'הוצאה חופשית עד כה',
+    projected: 'צפי סוף חודש',
+    income: 'הכנסות החודש',
+    fixed: 'הוצאות קבועות',
+  }[k];
+  return (
+    <Sheet title={title} onClose={onClose}>
+      {body}
+      <div className="actions">
+        <button className="btn primary" onClick={onClose}>
+          סגירה
+        </button>
+      </div>
+    </Sheet>
+  );
+}
 
 export function Home({ onGoToSettings }: { onGoToSettings: () => void }) {
   const { data, error, loading } = useLoad(() => api.overview(), []);
+  const [info, setInfo] = useState<InfoKey | null>(null);
 
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorNote error={error} />;
@@ -22,11 +132,11 @@ export function Home({ onGoToSettings }: { onGoToSettings: () => void }) {
   }
 
   const cyclePct = Math.round((s.dayOfCycle / s.cycleDays) * 100);
-  const planned = s.income - s.savingsGoal;
+  const actualIncome = s.salaryLogged + s.extraIncome;
 
   return (
     <>
-      <div className="card hero">
+      <button className="card hero" style={{ width: '100%' }} onClick={() => setInfo('safe')}>
         <div className="label">בטוח להוציא היום</div>
         <div className="value">{shekel(s.safeToSpendToday)}</div>
         <div className="sub">
@@ -44,33 +154,35 @@ export function Home({ onGoToSettings }: { onGoToSettings: () => void }) {
             <span className="badge bad">✗ החיסכון לא בכיוון</span>
           )}
         </div>
-      </div>
+      </button>
 
       <div className="tiles">
-        <div className="tile">
+        <button className="tile" style={{ textAlign: 'start' }} onClick={() => setInfo('remaining')}>
           <div className="label">נותר להוצאה חופשית</div>
           <div className="value" style={s.discretionaryRemaining < 0 ? { color: 'var(--critical)' } : undefined}>
             {shekel(s.discretionaryRemaining)}
           </div>
           <div className="sub">מתוך {shekel(s.discretionaryBudget)}</div>
-        </div>
-        <div className="tile">
+        </button>
+        <button className="tile" style={{ textAlign: 'start' }} onClick={() => setInfo('spent')}>
           <div className="label">הוצאה חופשית עד כה</div>
           <div className="value">{shekel(s.discretionarySpent)}</div>
-        </div>
-        <div className="tile">
+        </button>
+        <button className="tile" style={{ textAlign: 'start' }} onClick={() => setInfo('projected')}>
           <div className="label">צפי סוף חודש</div>
           <div className="value">{shekel(s.projectedMonthEnd)}</div>
-          <div className="sub">היעד: עד {shekel(planned)}</div>
-        </div>
-        <div className="tile">
-          <div className="label">הכנסה החודש</div>
-          <div className="value">{shekel(s.income)}</div>
-          {s.extraIncome > 0 && <div className="sub">כולל {shekel(s.extraIncome)} נוספים</div>}
-        </div>
+          <div className="sub">היעד: עד {shekel(s.income - s.savingsGoal)}</div>
+        </button>
+        <button className="tile" style={{ textAlign: 'start' }} onClick={() => setInfo('income')}>
+          <div className="label">נכנס החודש</div>
+          <div className="value">{shekel(actualIncome)}</div>
+          <div className="sub">
+            {s.salaryLogged > 0 ? `כולל משכורת ${shekel(s.salaryLogged)}` : `משכורת מתוכננת: ${shekel(s.plannedIncome)}`}
+          </div>
+        </button>
       </div>
 
-      <div className="card">
+      <button className="card" style={{ width: '100%', textAlign: 'start' }} onClick={() => setInfo('fixed')}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <h2>הוצאות קבועות החודש</h2>
           <span style={{ fontWeight: 600, fontSize: 17, fontVariantNumeric: 'tabular-nums' }}>
@@ -86,7 +198,9 @@ export function Home({ onGoToSettings }: { onGoToSettings: () => void }) {
         <div className="sub" style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 2 }}>
           יעד חיסכון: {shekel(s.savingsGoal)} בחודש
         </div>
-      </div>
+      </button>
+
+      {info && <InfoSheet k={info} s={s} onClose={() => setInfo(null)} />}
     </>
   );
 }

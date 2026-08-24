@@ -47,10 +47,14 @@ export function Budgets() {
   }
 
   const budgetRow = (b: BudgetBreakdownRow) => {
-    // Discretionary rows measure spend against the cap; fixed rows measure
-    // the actual charges against the amount the plan reserves up front.
-    const cap = b.fixed ? b.expected : b.monthly;
-    const pct = cap != null && cap > 0 ? Math.round((b.spent / cap) * 100) : null;
+    // Discretionary rows measure spend against the cap. Fixed rows are
+    // treated as already paid: the committed amount (the larger of expected
+    // and actually-logged charges) is what the plan deducts up front, so
+    // that is the number shown — never "paid 0 of X".
+    const cap = b.monthly;
+    const pct = !b.fixed && cap != null && cap > 0 ? Math.round((b.spent / cap) * 100) : null;
+    const committed = b.fixed ? Math.max(b.spent, b.expected ?? 0) : 0;
+    const overrun = b.fixed && b.expected != null && b.expected > 0 && b.spent > b.expected;
     return (
       <button
         key={b.category}
@@ -60,18 +64,18 @@ export function Budgets() {
           setDraft({ original: b.category, category: b.category, monthly: b.monthly ? String(b.monthly) : '', fixed: b.fixed })
         }
       >
-        <div className="top" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, gap: 8 }}>
+        <div className="top" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: b.fixed ? 0 : 6, gap: 8 }}>
           <span className="name" style={{ fontSize: 14.5 }}>
             {b.category}
           </span>
           <span className="nums" style={{ color: 'var(--ink-2)', fontSize: 13, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
             {b.fixed ? (
-              cap != null && cap > 0 ? (
+              overrun ? (
                 <>
-                  שולם {shekel(b.spent)} / {shekel(cap)}
+                  {shekel(committed)} <span style={{ color: 'var(--warning)' }}>· מעל הצפי ({shekel(b.expected!)})</span>
                 </>
               ) : (
-                <>{shekel(b.spent)} · ללא צפי</>
+                shekel(committed)
               )
             ) : cap != null ? (
               <>
@@ -83,7 +87,7 @@ export function Budgets() {
             )}
           </span>
         </div>
-        <Meter pct={pct} />
+        {!b.fixed && <Meter pct={pct} />}
       </button>
     );
   };
@@ -110,7 +114,7 @@ export function Budgets() {
             <div className="card">
               <h2 style={{ marginBottom: 2 }}>קבועות</h2>
               <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 4px' }}>
-                הסכום הצפוי שמור מהתקציב מראש — רישום ההוצאה הוא מעקב בלבד
+                מחושבות כמשולמות מראש — יורדות מהתקציב אוטומטית, בלי לרשום
               </p>
               <div className="rows">{fixed.map(budgetRow)}</div>
             </div>

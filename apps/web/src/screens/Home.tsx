@@ -71,17 +71,19 @@ export function Home({ onGoToSettings }: { onGoToSettings: () => void }) {
       </div>
 
       <div className="card">
-        <h2>הוצאות קבועות</h2>
-        <div className="meter-row">
-          <div className="top">
-            <span className="name">שולם בפועל</span>
-            <span className="nums">
-              {shekel(s.actualFixed)} מתוך {shekel(s.committedFixed)} צפוי
-            </span>
-          </div>
-          <Meter pct={s.committedFixed > 0 ? Math.round((s.actualFixed / s.committedFixed) * 100) : null} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <h2>הוצאות קבועות החודש</h2>
+          <span style={{ fontWeight: 600, fontSize: 17, fontVariantNumeric: 'tabular-nums' }}>
+            {shekel(s.committedFixed)}
+          </span>
         </div>
-        <div className="sub" style={{ color: 'var(--muted)', fontSize: 12.5 }}>
+        <div className="sub" style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 4 }}>
+          מחושבות כמשולמות מראש
+          {s.committedFixed > s.expectedFixed && (
+            <> · כולל {shekel(s.committedFixed - s.expectedFixed)} מעל הצפי</>
+          )}
+        </div>
+        <div className="sub" style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 2 }}>
           יעד חיסכון: {shekel(s.savingsGoal)} בחודש
         </div>
       </div>

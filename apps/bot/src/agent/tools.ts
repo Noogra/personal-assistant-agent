@@ -1008,6 +1008,9 @@ export function buildTools(deps: AgentDeps, turn: TurnState): BetaRunnableTool<a
           spent_this_month: b.spent,
           remaining: b.remaining,
           used_pct: b.usedPct,
+          // Fixed categories: the amount the plan reserves up front
+          // (recurring items sum, else the Budgets expected charge).
+          expected_fixed_charge: b.expected,
         })),
         unbudgeted_spent: breakdown.unbudgetedSpent,
       });

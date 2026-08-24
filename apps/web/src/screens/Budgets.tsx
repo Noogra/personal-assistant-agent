@@ -46,33 +46,47 @@ export function Budgets() {
     });
   }
 
-  const budgetRow = (b: BudgetBreakdownRow) => (
-    <button
-      key={b.category}
-      className="row-item"
-      style={{ display: 'block' }}
-      onClick={() =>
-        setDraft({ original: b.category, category: b.category, monthly: b.monthly ? String(b.monthly) : '', fixed: b.fixed })
-      }
-    >
-      <div className="top" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, gap: 8 }}>
-        <span className="name" style={{ fontSize: 14.5 }}>
-          {b.category}
-        </span>
-        <span className="nums" style={{ color: 'var(--ink-2)', fontSize: 13, whiteSpace: 'nowrap' }}>
-          {b.monthly != null ? (
-            <>
-              {shekel(b.spent)} / {shekel(b.monthly)}
-              {b.usedPct != null && ` · ${b.usedPct}%`}
-            </>
-          ) : (
-            shekel(b.spent)
-          )}
-        </span>
-      </div>
-      <Meter pct={b.usedPct} />
-    </button>
-  );
+  const budgetRow = (b: BudgetBreakdownRow) => {
+    // Discretionary rows measure spend against the cap; fixed rows measure
+    // the actual charges against the amount the plan reserves up front.
+    const cap = b.fixed ? b.expected : b.monthly;
+    const pct = cap != null && cap > 0 ? Math.round((b.spent / cap) * 100) : null;
+    return (
+      <button
+        key={b.category}
+        className="row-item"
+        style={{ display: 'block' }}
+        onClick={() =>
+          setDraft({ original: b.category, category: b.category, monthly: b.monthly ? String(b.monthly) : '', fixed: b.fixed })
+        }
+      >
+        <div className="top" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, gap: 8 }}>
+          <span className="name" style={{ fontSize: 14.5 }}>
+            {b.category}
+          </span>
+          <span className="nums" style={{ color: 'var(--ink-2)', fontSize: 13, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+            {b.fixed ? (
+              cap != null && cap > 0 ? (
+                <>
+                  שולם {shekel(b.spent)} / {shekel(cap)}
+                </>
+              ) : (
+                <>{shekel(b.spent)} · ללא צפי</>
+              )
+            ) : cap != null ? (
+              <>
+                {shekel(b.spent)} / {shekel(cap)}
+                {pct != null && ` · ${pct}%`}
+              </>
+            ) : (
+              shekel(b.spent)
+            )}
+          </span>
+        </div>
+        <Meter pct={pct} />
+      </button>
+    );
+  };
 
   return (
     <>
@@ -94,7 +108,10 @@ export function Budgets() {
 
           {fixed.length > 0 && (
             <div className="card">
-              <h2 style={{ marginBottom: 4 }}>קבועות</h2>
+              <h2 style={{ marginBottom: 2 }}>קבועות</h2>
+              <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 4px' }}>
+                הסכום הצפוי שמור מהתקציב מראש — רישום ההוצאה הוא מעקב בלבד
+              </p>
               <div className="rows">{fixed.map(budgetRow)}</div>
             </div>
           )}

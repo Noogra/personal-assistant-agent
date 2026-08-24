@@ -75,6 +75,11 @@ export interface BudgetBreakdownRow {
   spent: number; // this cycle
   remaining: number | null;
   usedPct: number | null;
+  // Fixed categories only: the charge the plan reserves up front — the sum of
+  // the category's recurring items, falling back to the Budgets `monthly`.
+  // Mirrors computeFinanceStatus, so the breakdown shows the same commitments
+  // the budget math already subtracts. null for discretionary categories.
+  expected: number | null;
 }
 
 export interface BudgetBreakdown {
@@ -88,34 +93,59 @@ export async function getBudgetBreakdown(
   opts: { now: Date; monthStartDay: number },
 ): Promise<BudgetBreakdown> {
   const range = financeCycleRange(isoDateInJerusalem(opts.now), opts.monthStartDay);
-  const [budgets, expenses] = await Promise.all([
+  const monthIso = range.fromIso.slice(0, 7);
+  const [budgets, expenses, recurring] = await Promise.all([
     reader.listBudgets(),
     reader.listExpenses({ fromIso: range.fromIso, toIso: range.toIso, category: null }),
+    reader.listRecurring().catch(() => []),
   ]);
   const spentByCategory = new Map<string, number>();
   for (const e of expenses) {
     const key = (e.category ?? 'אחר').trim().toLowerCase();
     spentByCategory.set(key, (spentByCategory.get(key) ?? 0) + e.amount);
   }
+  // Same rules as computeFinanceStatus: items past their `until` month are
+  // finished; a category holding items but absent from Budgets is fixed.
+  const itemSumByKey = new Map<string, { name: string; sum: number }>();
+  for (const item of recurring) {
+    if (item.until && item.until < monthIso) continue;
+    const name = (item.category ?? '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const cur = itemSumByKey.get(key);
+    itemSumByKey.set(key, { name: cur?.name ?? name, sum: (cur?.sum ?? 0) + item.amount });
+  }
   const budgetKeys = new Set(budgets.map((b) => b.category.trim().toLowerCase()));
+  const knownKeys = new Set([...budgetKeys, ...itemSumByKey.keys()]);
   const unbudgetedSpent = [...spentByCategory.entries()]
-    .filter(([k]) => !budgetKeys.has(k))
+    .filter(([k]) => !knownKeys.has(k))
     .reduce((s, [, v]) => s + v, 0);
-  return {
-    month: range.fromIso.slice(0, 7),
-    budgets: budgets.map((b) => {
-      const spent = spentByCategory.get(b.category.trim().toLowerCase()) ?? 0;
-      return {
-        category: b.category,
-        monthly: b.monthly > 0 ? b.monthly : null,
-        fixed: b.fixed,
-        spent,
-        remaining: b.monthly > 0 ? b.monthly - spent : null,
-        usedPct: b.monthly > 0 ? Math.round((spent / b.monthly) * 100) : null,
-      };
-    }),
-    unbudgetedSpent,
-  };
+  const rows: BudgetBreakdownRow[] = budgets.map((b) => {
+    const key = b.category.trim().toLowerCase();
+    const spent = spentByCategory.get(key) ?? 0;
+    return {
+      category: b.category,
+      monthly: b.monthly > 0 ? b.monthly : null,
+      fixed: b.fixed,
+      spent,
+      remaining: b.monthly > 0 ? b.monthly - spent : null,
+      usedPct: b.monthly > 0 ? Math.round((spent / b.monthly) * 100) : null,
+      expected: b.fixed ? (itemSumByKey.get(key)?.sum ?? (b.monthly > 0 ? b.monthly : 0)) : null,
+    };
+  });
+  for (const [key, { name, sum }] of itemSumByKey) {
+    if (budgetKeys.has(key)) continue;
+    rows.push({
+      category: name,
+      monthly: null,
+      fixed: true,
+      spent: spentByCategory.get(key) ?? 0,
+      remaining: null,
+      usedPct: null,
+      expected: sum,
+    });
+  }
+  return { month: monthIso, budgets: rows, unbudgetedSpent };
 }
 
 // Everything the dashboard Home screen needs in one round-trip.

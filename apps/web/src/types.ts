@@ -32,6 +32,9 @@ export interface BudgetBreakdownRow {
   spent: number;
   remaining: number | null;
   usedPct: number | null;
+  // Fixed categories: the charge reserved up front (recurring items sum,
+  // else the Budgets expected amount). null for discretionary categories.
+  expected: number | null;
 }
 
 export interface PlanValues {

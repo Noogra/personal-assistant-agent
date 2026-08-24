@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFinanceService } from './finance-service.js';
-import type { GoogleSheets } from './sheets.js';
+import type { GoogleSheets, RecurringItem } from './sheets.js';
 
 const NOW = new Date('2026-08-24T10:00:00+03:00');
 
 function makeStub() {
   const stub = {
     getPlan: vi.fn(async () => ({ income: 9000, savingsGoal: 900 })),
-    listBudgets: vi.fn(async () => [{ category: 'אוכל', monthly: 2000, fixed: false }]),
+    listBudgets: vi.fn(async (): Promise<{ category: string; monthly: number; fixed: boolean }[]> => [{ category: 'אוכל', monthly: 2000, fixed: false }]),
     listExpenses: vi.fn(async () => [{ date: '2026-08-15', amount: 100, category: 'אוכל', description: null }]),
     listExpenseRows: vi.fn(async () => [
       { row: 2, date: '2026-08-15', amount: 100, category: 'אוכל', description: null, addedAt: null },
     ]),
     listIncomes: vi.fn(async () => []),
     listIncomeRows: vi.fn(async () => []),
-    listRecurring: vi.fn(async () => []),
+    listRecurring: vi.fn(async (): Promise<RecurringItem[]> => []),
     listCategories: vi.fn(async () => ['אוכל']),
     addExpense: vi.fn(async () => {}),
     updateExpenseRow: vi.fn(async () => {}),
@@ -78,6 +78,26 @@ describe('createFinanceService', () => {
     expect(overview.month).toBe('2026-08');
     // status + breakdown both list budgets — the cache collapses them.
     expect(stub.listBudgets).toHaveBeenCalledTimes(1);
+  });
+
+  it('breakdown reserves recurring charges on fixed categories and surfaces item-only ones', async () => {
+    const { stub, sheets } = makeStub();
+    stub.listBudgets.mockResolvedValue([
+      { category: 'אוכל', monthly: 2000, fixed: false },
+      { category: 'מנויים', monthly: 0, fixed: true },
+    ]);
+    stub.listRecurring.mockResolvedValue([
+      { name: 'Spotify', amount: 15, category: 'מנויים', note: null, until: null },
+      { name: 'iCloud', amount: 40, category: 'מנויים', note: null, until: null },
+      { name: 'הלוואה', amount: 601, category: 'תשלומים', note: null, until: '2027-11' },
+      { name: 'ישן', amount: 99, category: 'מנויים', note: null, until: '2020-01' },
+    ]);
+    const svc = createFinanceService(sheets, { monthStartDay: 10 });
+    const breakdown = await svc.getBudgetBreakdown(NOW);
+    const byCategory = Object.fromEntries(breakdown.budgets.map((b) => [b.category, b]));
+    expect(byCategory['אוכל']!.expected).toBeNull();
+    expect(byCategory['מנויים']!.expected).toBe(55); // finished installment dropped
+    expect(byCategory['תשלומים']).toMatchObject({ fixed: true, monthly: null, expected: 601 });
   });
 
   it('guarded edits refuse a row whose content moved', async () => {

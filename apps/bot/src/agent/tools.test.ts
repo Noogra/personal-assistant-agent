@@ -75,7 +75,7 @@ function makeDeps(stubs: StubServices = {}): { deps: AgentDeps; turn: TurnState 
         ? null
         : // expenses_add/incomes_add read recent rows back for the duplicate
           // guard; default them to "nothing recorded yet".
-          ({ listExpenseRows: async () => [], listIncomeRows: async () => [], ...stubs.sheets } as unknown as GoogleSheets),
+          ({ listExpenseRows: async () => [], listIncomeRows: async () => [], listRecurring: async () => [], ...stubs.sheets } as unknown as GoogleSheets),
     tasks: stubs.tasks === undefined ? null : (stubs.tasks as unknown as GoogleTasks),
     contacts: stubs.contacts === undefined ? null : (stubs.contacts as unknown as GoogleContacts),
     gmail: stubs.gmail === undefined ? null : (stubs.gmail as unknown as GoogleGmail),
@@ -575,6 +575,7 @@ describe('budget tools', () => {
       spent_this_month: 500,
       remaining: 1500,
       used_pct: 25,
+      expected_fixed_charge: null,
     });
     expect(result.budgets[1].monthly).toBeNull();
     expect(result.budgets[1].fixed).toBe(true);

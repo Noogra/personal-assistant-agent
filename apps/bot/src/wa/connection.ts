@@ -185,3 +185,20 @@ export function extractText(message: proto.IWebMessageInfo): string | null {
     null
   );
 }
+
+// A shared WhatsApp location pin, rendered as text the agent can act on —
+// places_search accepts "lat,lon" directly, so a pin followed by "תמצא בר
+// קרוב" searches around exactly where the user stands. Returns null when the
+// message isn't a location (or the pin is malformed).
+export function extractLocationText(message: proto.IWebMessageInfo): string | null {
+  const m = message.message;
+  const pin = m?.locationMessage ?? m?.liveLocationMessage ?? null;
+  const lat = pin?.degreesLatitude;
+  const lon = pin?.degreesLongitude;
+  if (lat == null || lon == null) return null;
+  const labelBits = [m?.locationMessage?.name, m?.locationMessage?.address].filter(
+    (s): s is string => typeof s === 'string' && s.trim().length > 0,
+  );
+  const label = labelBits.length > 0 ? ` — ${labelBits.join(', ')}` : '';
+  return `[המשתמש שיתף מיקום: ${lat.toFixed(5)}, ${lon.toFixed(5)}${label}]`;
+}

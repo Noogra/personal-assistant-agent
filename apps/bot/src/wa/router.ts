@@ -24,7 +24,7 @@ import type { GeminiTranscriber } from '../stt.js';
 import type { StateStore } from '../state.js';
 import type { TranscriptLog } from '../log/transcripts.js';
 import { replies } from './replies.js';
-import { extractText } from './connection.js';
+import { extractLocationText, extractText } from './connection.js';
 import { isoDateInJerusalem } from '@personal-assistant/shared';
 import { isDirectChatJid, isGroupJid, jidToE164 } from './jid.js';
 
@@ -171,7 +171,8 @@ export function makeMessageHandler(deps: RouterDeps) {
     let text = extractText(m);
     const isVoiceNote = !text?.trim() && !!m.message?.audioMessage;
     const imageMsg = m.message?.imageMessage ?? null;
-    if ((!text || !text.trim()) && !isVoiceNote && !imageMsg) return;
+    const locationText = extractLocationText(m);
+    if ((!text || !text.trim()) && !isVoiceNote && !imageMsg && !locationText) return;
 
     const chatJid = m.key.remoteJid ?? '';
     const isGroup = isGroupJid(chatJid);
@@ -229,6 +230,10 @@ export function makeMessageHandler(deps: RouterDeps) {
     // Remember the owner's DM chat so proactive messages (digest, reminders)
     // reuse this exact chat and its encryption session.
     if (isDirect) deps.state.rememberOwnerDmJid(chatJid);
+
+    // ---- Location pins: hand the agent the coordinates as text ----
+    // Runs after the scope checks — pins from strangers are dropped above.
+    if (!text?.trim() && locationText) text = locationText;
 
     // ---- Voice notes: download + transcribe, then proceed as text ----
     // Runs only after the scope checks above — we never transcribe strangers.
